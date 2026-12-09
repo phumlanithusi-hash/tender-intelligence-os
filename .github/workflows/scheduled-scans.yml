@@ -39,7 +39,10 @@ jobs:
   # source failing never blocks the rest (fail-fast: false).
   scan:
     name: Scan ${{ matrix.name }}
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to Ubuntu 26 (Oct 2026), which
+    # playwright-core 1.56's `install --with-deps` doesn't support — every
+    # scan failed at "Install Chromium" from then on.
+    runs-on: ubuntu-24.04
     # easyTenders fetches a detail page per tender (~500), so it gets a
     # longer budget than the listing-only sources.
     timeout-minutes: ${{ matrix.timeout || 45 }}
@@ -94,6 +97,9 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@v4
 
@@ -115,3 +121,12 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: pnpm tenders:refresh-status
+
+      # GitHub disables scheduled workflows on public repos after 60 days
+      # without a commit (this one went dark on 2026-12-03). Re-enabling
+      # it via the API every run resets that clock.
+      - name: Keep schedule alive
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT repos/${{ github.repository }}/actions/workflows/scheduled-scans.yml/enable
